@@ -20,7 +20,7 @@ slideTheme <- theme_minimal(base_size = 15) +
         plot.title.position = "plot",
         plot.subtitle = element_text(size = 12.5),
         axis.text = element_text(color = "black"),
-        plot.background = element_rect(fill = "white", color = NA))
+        plot.background = element_rect(fill = "transparent", color = NA))
 
 train <- read.csv("data/train.csv", fileEncoding = "UTF-8")
 overallRate <- 100 * mean(train$PitNextLap)
@@ -133,9 +133,9 @@ comparisonPlot <- ggplot(scored, aes(ROC_AUC, Model)) +
 # These sizes match the spaces on the slides, so the text is not shrunk later.
 dir.create("figures", showWarnings = FALSE)
 ggsave("figures/slide_pit_rate_by_year.png", yearPlot,
-       width = 5.3, height = 4, dpi = 300)
+       width = 5.3, height = 4, dpi = 300, bg = "transparent")
 ggsave("figures/slide_race_progress.png", progressPlot,
-       width = 5.6, height = 3.95, dpi = 300)
+       width = 5.6, height = 3.95, dpi = 300, bg = "transparent")
 
 # An unfinished graph gets a draft name so it is not added to the deck by mistake.
 comparisonFile <- if (nrow(missing) > 0) {
@@ -143,7 +143,7 @@ comparisonFile <- if (nrow(missing) > 0) {
 } else {
   "figures/slide_model_comparison.png"
 }
-ggsave(comparisonFile, comparisonPlot, width = 9.2, height = 4, dpi = 300)
+ggsave(comparisonFile, comparisonPlot, width = 9.2, height = 4, dpi = 300, bg = "transparent")
 
 print(yearRates)
 print(labeledPoints)

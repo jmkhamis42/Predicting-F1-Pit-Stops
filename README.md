@@ -90,13 +90,14 @@ The competition data (`train.csv` and `test.csv`) is stored in the `data/` folde
     ```
 
     - Uses `rand_forest()` with the `ranger` engine and the shared stratified 5-fold split.
+    - `threads <- 6` controls both fitting and probability prediction. The script prints the requested count before tuning. Ranger's initial "2 threads (default)" message describes the package default; the explicit model and prediction settings override it. Threads speed up work within one forest; the five folds and eight candidates still run in sequence.
     - Tunes `mtry`, `min_n` (`min.node.size`), and `trees` (`num.trees`) using eight combinations. Within each training fold, up to 25,000 stratified rows are split 80/20 for tuning before the selected forest is fitted on the full training fold.
     - Prints `results_summary` with ROC-AUC, PR-AUC, and log loss overall, in 2023, and outside 2023. `fold_results` contains each fold's scores, and `cv_summary` reports their means and standard deviations.
     - After the final refit and test predictions, prints `runtime_summary` with tuning and validation, final refit, prediction, and total runtime. The script is finished when this table appears and the R console's `>` prompt returns.
     - The trained workflow (`finalWorkflow`), ranger fit (`finalFit`), held-out predictions (`oof`), feature importance (`feature_importance`), and package versions (`session_info`) stay in memory.
     - The results script displays `rocPlot`. Enter `prPlot`, `importancePlot`, `confusionPlot`, or `treePlot` to view another graph. The ROC image is saved automatically to `figures/ranger_roc.png`; commented `ggsave()` commands export the remaining evaluation graphs.
-    - `treePlot` shows tree 1 from the fitted forest, limited to its first two split levels. It is one example tree; the forest prediction averages probabilities across all trees. Branches that continue are labeled "More splits," and actual leaves show that tree's pit probability. The diagram is saved automatically to `figures/ranger_tree.png`.
-    - To make only the tree diagram, run `source("models/ranger_tree_plot.R")` after the random forest has finished. To view a different tree, run `treePlot <- plot_ranger_tree(finalFit, tree = 2, split_levels = 3)` followed by `print(treePlot)`. Run `treeDetails` for the full rules of the initially displayed nodes; for a new diagram, use `treePlot$data`.
+    - `treePlot` shows tree 1 from the fitted forest, limited to its first two split levels. It is one example tree; the forest prediction averages probabilities across all trees. Branches that continue are labeled "More splits," and actual leaves show that tree's pit probability. The diagram is saved automatically to `figures/ranger_tree.png` with larger labels and a transparent background.
+    - To make only the tree diagram, run `source("models/ranger_tree_plot.R")` after the random forest has finished. To view a different tree, run `treePlot <- plot_ranger_tree(finalFit, tree = 2, split_levels = 3)` followed by `print(treePlot)`. Save a new diagram with `ggsave("figures/ranger_tree_2.png", treePlot, width = 11, height = 4.4, dpi = 300, bg = "transparent")`. Run `treeDetails` for the full rules of the initially displayed nodes; for a new diagram, use `treePlot$data`.
     - Final test probabilities are stored in `submission`. Export them when needed:
 
         ```r
@@ -117,6 +118,9 @@ The competition data (`train.csv` and `test.csv`) is stored in the `data/` folde
 
 6. **Train and evaluate the classification tree and make the report graphs** in the same R session:
 
+    - `models/model_rpart.R` tunes, evaluates, and fits the classification tree.
+    - `models/rpart_results.R` compares it with logistic regression and creates the comparison, feature-importance, and tree plots. Run it immediately after the model script.
+
     ```r
     source("models/model_rpart.R")
     source("models/rpart_results.R")
@@ -127,4 +131,24 @@ The competition data (`train.csv` and `test.csv`) is stored in the `data/` folde
     - Prints `results_summary` with ROC-AUC, PR-AUC, and log loss overall, in 2023, and outside 2023. `fold_results` contains each fold's scores, `tuning_results` the inner-fold scores, and `selected_settings` the chosen `cp` values.
     - Refits the final tree on all labeled laps with the most often chosen `cp`, then prints `runtime_summary`.
     - The final tree (`finalFit`), held-out predictions (`oof`), feature importance (`feature_importance`), and package versions (`session_info`) stay in memory. The random forest and XGBoost scripts reuse some of these names, so run each model's results script before training another model.
-    - The results script reruns `model_glm.R` to compare both models on the same folds. Enter `resultsPlot` or `importancePlot`, or run `draw_tree_top()`, to view a graph. Commented commands export the graphs to `figures/`.
+    - The results script reruns `model_glm.R` to compare both models on the same folds, so it takes additional time. Training is finished when `runtime_summary` appears and the console's `>` prompt returns; the results script finishes with `Graphs ready: resultsPlot, importancePlot, draw_tree_top()`.
+    - View the classification-tree plots after both scripts finish:
+
+        ```r
+        resultsPlot       # held-out ROC-AUC compared with logistic regression
+        importancePlot    # share of split improvement by feature
+        draw_tree_top()   # first two split levels of the fitted tree
+        ```
+
+    - Save the plots as transparent PNGs:
+
+        ```r
+        ggsave("figures/rpart_vs_glm.png", resultsPlot,
+               width = 9, height = 4.5, dpi = 200, bg = "transparent")
+        ggsave("figures/rpart_importance.png", importancePlot,
+               width = 9, height = 4.5, dpi = 200, bg = "transparent")
+        png("figures/rpart_tree.png", width = 2000, height = 900,
+            res = 200, bg = "transparent")
+        draw_tree_top()
+        dev.off()
+        ```

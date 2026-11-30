@@ -38,7 +38,6 @@ plot_ranger_tree <- function(model, tree = 1, split_levels = 2) {
     RaceRelativeLapTime = "Relative lap time",
     Cumulative_Degradation = "Cumulative degradation"
   )
-  wrap <- function(text) paste(strwrap(text, width = 24), collapse = "\n")
 
   split_rule <- function(row) {
     variable <- info$splitvarName[row]
@@ -53,18 +52,17 @@ plot_ranger_tree <- function(model, tree = 1, split_levels = 2) {
     if (length(categories) > 0) {
       left_levels <- categories[seq_len(floor(cutoff))]
       rule <- paste0(name, " in {", paste(left_levels, collapse = ", "), "}?")
-      shown <- head(left_levels, 3)
+      shown <- head(left_levels, 1)
       group <- paste(shown, collapse = ", ")
       if (length(left_levels) > length(shown)) {
         group <- paste0(group, ", ... (+", length(left_levels) - length(shown), " more)")
       }
-      return(c(Rule = rule, Label = paste0(wrap(paste0(name, " in this group?")),
-                                           "\n", wrap(group))))
+      return(c(Rule = rule, Label = paste0(name, " in group?\n", group)))
     }
 
     # Display rounded cutoffs; the fitted tree itself is never changed.
     rule <- paste0(name, " <= ", format(signif(cutoff, 6), trim = TRUE), "?")
-    c(Rule = rule, Label = wrap(rule))
+    c(Rule = rule, Label = paste0(name, "\n<= ", format(signif(cutoff, 6), trim = TRUE), "?"))
   }
 
   nodes <- edges <- list()
@@ -74,12 +72,12 @@ plot_ranger_tree <- function(model, tree = 1, split_levels = 2) {
     terminal <- info$terminal[row]
     kind <- if (terminal) "Leaf" else if (depth == split_levels) "Continued" else "Decision"
     if (terminal) {
-      label <- sprintf("Leaf\nPit probability: %.1f%%", 100 * info$pred.Pit[row])
+      label <- sprintf("Leaf: %.1f%%\npit chance", 100 * info$pred.Pit[row])
       rule <- label
     } else {
       split <- split_rule(row)
       rule <- split[["Rule"]]
-      label <- if (kind == "Continued") "More splits\nnot shown" else split[["Label"]]
+      label <- if (kind == "Continued") "More\nsplits" else split[["Label"]]
     }
     nodes[[length(nodes) + 1]] <<- data.frame(
       Node = node_id, Depth = depth, X = x, Y = -depth,
@@ -108,27 +106,28 @@ plot_ranger_tree <- function(model, tree = 1, split_levels = 2) {
     tree_plot <- tree_plot +
       geom_segment(data = edge_data, aes(xend = Xend, yend = Yend), color = "grey45") +
       geom_label(data = edge_data, aes(LabelX, LabelY, label = Branch),
-                 inherit.aes = FALSE, size = 3.6, linewidth = 0,
+                 inherit.aes = FALSE, size = 4.5, linewidth = 0,
                  fill = "white", label.padding = grid::unit(0.1, "lines"))
   }
   tree_plot +
-    geom_label(aes(label = Label, fill = Kind), size = 4.2, linewidth = 0.4,
-               lineheight = 0.95, label.padding = grid::unit(0.35, "lines")) +
+    geom_label(aes(label = Label, fill = Kind), size = 5.3, linewidth = 0.4,
+               lineheight = 0.95, label.padding = grid::unit(0.2, "lines")) +
     scale_fill_manual(values = c(Decision = "#EAF2FB", Leaf = "#D9EBD8",
                                   Continued = "#EEEEEE"), guide = "none") +
-    scale_x_continuous(limits = c(-0.08, 1.08), expand = expansion(mult = 0)) +
+    scale_x_continuous(limits = c(-0.02, 1.02), expand = expansion(mult = 0)) +
     scale_y_continuous(limits = c(-max(node_data$Depth) - 0.4, 0.5)) +
     coord_cartesian(clip = "off") +
     labs(title = "Example random forest tree",
          subtitle = sprintf("Tree %d of %d. First %d split levels shown.",
                             tree, model$num.trees, split_levels),
-         caption = paste("The forest averages probabilities across its trees.",
-                         "Cutoffs are rounded; long category lists are shortened.")) +
-    theme_void(base_size = 14) +
-    theme(plot.title = element_text(size = 18, face = "bold", hjust = 0.5),
-          plot.subtitle = element_text(size = 13, hjust = 0.5, margin = margin(b = 10)),
-          plot.caption = element_text(size = 11, hjust = 0.5),
-          plot.background = element_rect(fill = "white", color = NA),
+         caption = paste("One tree from the forest. More splits means the branch continues.",
+                         "Cutoffs are rounded; long category lists are shortened.", sep = "\n")) +
+    theme_void(base_size = 18) +
+    theme(plot.title = element_text(size = 22, face = "bold", hjust = 0.5),
+          plot.subtitle = element_text(size = 16, hjust = 0.5, margin = margin(b = 10)),
+          plot.caption = element_text(size = 12, hjust = 0.5),
+          plot.background = element_rect(fill = "transparent", color = NA),
+          panel.background = element_rect(fill = "transparent", color = NA),
           plot.margin = margin(12, 18, 12, 18))
 }
 
@@ -140,7 +139,7 @@ treePlot <- plot_ranger_tree(finalFit)
 treeDetails <- treePlot$data[, c("Node", "Depth", "Kind", "Rule")]
 dir.create("figures", showWarnings = FALSE)
 ggsave("figures/ranger_tree.png", plot = treePlot,
-       width = 11, height = 5.5, units = "in", dpi = 300, bg = "white")
+       width = 11, height = 4.4, units = "in", dpi = 300, bg = "transparent")
 print(treePlot)
 cat("\nTree plot ready: treePlot. Full displayed-node rules: treeDetails.\n")
 cat("Saved figures/ranger_tree.png\n")

@@ -23,7 +23,9 @@ groups <- c("All laps", "2023", "Other years")
 treeColor <- "#386CB0"
 plotTheme <- theme_minimal(base_size = 11) +
   theme(panel.grid.minor = element_blank(),
-        strip.text = element_text(face = "bold"))
+        strip.text = element_text(face = "bold"),
+        plot.background = element_rect(fill = "transparent", color = NA),
+        panel.background = element_rect(fill = "transparent", color = NA))
 
 rocPoints <- vector("list", length(groups))
 prPoints <- vector("list", length(groups))
@@ -66,7 +68,7 @@ rocPlot <- plot_roc(
 # Fixed export dimensions keep the labels readable in the presentation.
 dir.create("figures", showWarnings = FALSE)
 ggsave("figures/ranger_roc.png", plot = rocPlot,
-       width = 8.6, height = 3.4, units = "in", dpi = 300, bg = "white")
+       width = 8.6, height = 3.4, units = "in", dpi = 300, bg = "transparent")
 
 
 # 3. Plot precision and recall -------------------------------------------
@@ -109,6 +111,8 @@ confusionData <- data.frame(
 )
 confusionMatrix <- yardstick::conf_mat(confusionData, truth = Actual, estimate = Predicted)
 confusionPlot <- autoplot(confusionMatrix, type = "heatmap") +
+  theme(plot.background = element_rect(fill = "transparent", color = NA),
+        panel.background = element_rect(fill = "transparent", color = NA)) +
   labs(title = "Random forest confusion matrix", subtitle = "Probability threshold 0.50")
 
 # 6. Draw the top of one tree from the fitted forest ----------------------
@@ -123,6 +127,6 @@ cat("\nGraphs ready: rocPlot, prPlot, importancePlot, confusionPlot\n")
 cat("ROC image saved to figures/ranger_roc.png\n")
 
 # Save a graph when needed for the report or presentation:
-# ggsave("figures/ranger_pr.png", prPlot, width = 9, height = 3.5, dpi = 200)
-# ggsave("figures/ranger_importance.png", importancePlot, width = 7, height = 4.5, dpi = 200)
-# ggsave("figures/ranger_confusion.png", confusionPlot, width = 5, height = 4.5, dpi = 200)
+# ggsave("figures/ranger_pr.png", prPlot, width = 9, height = 3.5, dpi = 200, bg = "transparent")
+# ggsave("figures/ranger_importance.png", importancePlot, width = 7, height = 4.5, dpi = 200, bg = "transparent")
+# ggsave("figures/ranger_confusion.png", confusionPlot, width = 5, height = 4.5, dpi = 200, bg = "transparent")
