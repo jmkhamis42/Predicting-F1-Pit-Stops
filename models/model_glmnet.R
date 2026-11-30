@@ -9,14 +9,13 @@ library(Matrix)
 library(glmnet)
 library(yardstick)
 
-source("f1_driver_encoding.R")
+source("R/f1_driver_encoding.R")
 start_time <- Sys.time()
 
 # ------------------------------------------------------------------------------
 # 1. Load Raw Data & Base Cleaning
 # ------------------------------------------------------------------------------
-train_raw <- read.csv("train.csv", stringsAsFactors = FALSE)
-test_raw  <- read.csv("test.csv",  stringsAsFactors = FALSE)
+train_raw <- read.csv("data/train.csv", stringsAsFactors = FALSE)
 
 prep_base <- function(df) {
   df %>%
@@ -27,16 +26,12 @@ prep_base <- function(df) {
       Compound          = factor(Compound),
       PitStop           = as.integer(PitStop),
       TyreLifeRatio     = TyreLife / LapNumber,
-      LongLapFlag       = as.integer(LapTimeSeconds > 122.246),
+      LongLapFlag       = as.integer(LapTimeSeconds > 300),   # same 300 s cutoff as the EDA and glm
       TyreAgeReviewFlag = as.integer(TyreLife > LapNumber)
     )
 }
 
 train_df <- prep_base(train_raw)
-test_df  <- prep_base(test_raw)
-
-test_df$Race     <- factor(test_df$Race,     levels = levels(train_df$Race))
-test_df$Compound <- factor(test_df$Compound, levels = levels(train_df$Compound))
 
 # ------------------------------------------------------------------------------
 # 2. Shared Stratified 5-Fold Cross-Validation Split (seed = 3220)
@@ -48,8 +43,10 @@ train_df$fold <- NA_integer_
 pos_idx <- which(train_df$PitNextLap == 1)
 neg_idx <- which(train_df$PitNextLap == 0)
 
-train_df$fold[pos_idx] <- sample(rep(1:n_folds, length.out = length(pos_idx)))
+# Assign non-pit laps (0) first, then pit laps (1), matching model_glm.R,
+# so every model uses identical folds
 train_df$fold[neg_idx] <- sample(rep(1:n_folds, length.out = length(neg_idx)))
+train_df$fold[pos_idx] <- sample(rep(1:n_folds, length.out = length(pos_idx)))
 
 # ------------------------------------------------------------------------------
 # 3. Leak-Free Fold Preprocessing & Sparse Matrix Builder
@@ -203,27 +200,5 @@ results_summary <- bind_rows(
 
 print(results_summary)
 
-# ------------------------------------------------------------------------------
-# 7. Refit on Full Training Data & Export Kaggle Submission
-# ------------------------------------------------------------------------------
-full_prepped <- apply_fold_transforms(train_df, test_df, fold_seed = 3220)
-x_full       <- build_x_matrix(full_prepped$train)
-y_full       <- full_prepped$train$PitNextLap
-x_test       <- build_x_matrix(full_prepped$eval)
-
-final_glmnet <- glmnet(
-  x      = x_full,
-  y      = y_full,
-  family = "binomial",
-  alpha  = best_alpha,
-  lambda = best_lam
-)
-
-submission <- tibble(
-  id         = test_df$id,
-  PitNextLap = as.numeric(predict(final_glmnet, newx = x_test, s = best_lam, type = "response"))
-)
-write.csv(submission, "submission_glmnet.csv", row.names = FALSE)
-
 elapsed_mins <- as.numeric(difftime(Sys.time(), start_time, units = "mins"))
-cat(sprintf("Done! Saved submission_glmnet.csv | Total Runtime: %.2f minutes\n", elapsed_mins))
+cat(sprintf("Done! Total Runtime: %.2f minutes\n", elapsed_mins))
