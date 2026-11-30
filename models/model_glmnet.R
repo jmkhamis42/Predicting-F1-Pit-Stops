@@ -1,151 +1,302 @@
 # CSC 3220 - Predicting F1 Pit Stops (Team 1)
-# Model: Regularized Logistic Regression (glmnet - Sparse & Fast Section 3.3 from Report)
-# Owner: Dylan Watson
-# Run from the repository root (open Predicting-F1-Pit-Stops.Rproj); data files go in data/.
+# Model: Regularized Logistic Regression (glmnet)
+# Run from the repository root (open Predicting-F1-Pit-Stops.Rproj).
 
 library(dplyr)
 library(Matrix)
 library(glmnet)
 library(yardstick)
 
-source("R/model_data.R")   # shared data loading, folds, and features (also loads the Driver encoding)
-start_time <- Sys.time()
+find_repo_root <- function() {
+  roots <- character()
+  source_file <- get0("ofile", envir = sys.frame(1), inherits = FALSE)
 
-# 1. Load Data & Shared Stratified 5-Fold Split (seed = 3220)
-# ------------------------------------------------------------------------------
-train   <- read_f1_laps("data/train.csv")
-folds   <- make_f1_folds(train$PitNextLap)   # same folds as every model
-n_folds <- F1_FOLDS
-
-pos_idx <- which(train$PitNextLap == 1)
-neg_idx <- which(train$PitNextLap == 0)
-
-# 2. Leak-Free Fold Preprocessing & Sparse Matrix Builder
-# ------------------------------------------------------------------------------
-# Shared features come from prepare_f1_split(). glmnet then adds its own
-# linear-model caps, using limits learned from the training rows only.
-apply_fold_transforms <- function(tr_data, eval_data) {
-  prepared <- prepare_f1_split(tr_data, eval_data)
-
-  delta_bounds <- quantile(prepared$train$LapTime_Delta, probs = c(0.01, 0.99))
-  deg_bounds   <- quantile(prepared$train$Cumulative_Degradation, probs = c(0.01, 0.99))
-
-  cap_vars <- function(d) {
-    d %>%
-      mutate(
-        LapTimeCapped   = pmin(LapTimeSeconds, 300),
-        LapTimeRelative = pmax(pmin(RaceRelativeLapTime, 150), -60),
-        LapTime_Delta   = pmax(pmin(LapTime_Delta, delta_bounds[2]), delta_bounds[1]),
-        Cumulative_Deg  = pmax(pmin(Cumulative_Degradation, deg_bounds[2]), deg_bounds[1])
-      )
+  if (!is.null(source_file) && nzchar(source_file)) {
+    roots <- c(
+      roots,
+      dirname(dirname(normalizePath(source_file, winslash = "/", mustWork = TRUE)))
+    )
   }
 
-  list(train = cap_vars(prepared$train), eval = cap_vars(prepared$assessment))
+  working_dir <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
+  roots <- c(roots, working_dir, dirname(working_dir))
+  roots <- roots[file.exists(file.path(roots, "R", "model_data.R"))]
+  if (!length(roots)) {
+    stop("Cannot locate the project root containing R/model_data.R.")
+  }
+  roots[[1]]
 }
 
-linear_formula <- ~ DriverEnc + Race + Compound + Is2023 +
-  TyreLife + TyreLifeRatio + LapNumber + Stint +
-  RaceProgress + I(RaceProgress^2) +
-  Position + Position_Change + PitStop +
-  LapTimeCapped + LapTimeRelative + LapTime_Delta + Cumulative_Deg +
-  LongLapFlag + TyreAgeReviewFlag +
-  TyreLife:Is2023 + RaceProgress:Is2023 + TyreLifeRatio:Is2023 - 1
-
-build_x_matrix <- function(df) {
-  sparse.model.matrix(linear_formula, data = df)
+repo_root <- find_repo_root()
+load_model_data <- function(root) {
+  original_wd <- getwd()
+  on.exit(setwd(original_wd), add = TRUE)
+  setwd(root)
+  source(file.path(root, "R", "model_data.R"))
 }
+load_model_data(repo_root)
+start_time <- Sys.time()
 
-# 3. Tune (Alpha, Lambda) Once on a 25% Stratified Subsample (Section 3.3 of the Report)
-# ------------------------------------------------------------------------------
-cat("Tuning alpha and lambda on 25% stratified subsample...\n")
-set.seed(3220)
-sub_idx <- c(
-  sample(pos_idx, size = round(0.25 * length(pos_idx))),
-  sample(neg_idx, size = round(0.25 * length(neg_idx)))
-)
-sub_df <- train[sub_idx, ]
 
-sub_prepped <- apply_fold_transforms(sub_df, sub_df[1:10, ])
-x_sub <- build_x_matrix(sub_prepped$train)
-y_sub <- sub_df$PitNextLap
-
+# 1. Settings ------------------------------------------------------------------
 alpha_grid <- c(0, 0.5, 1)
-tune_res <- lapply(alpha_grid, function(a_val) {
-  set.seed(3220)
-  cv_fit <- cv.glmnet(
-    x            = x_sub,
-    y            = y_sub,
-    family       = "binomial",
-    alpha        = a_val,
-    type.measure = "auc",
-    nfolds       = 3,
-    nlambda      = 25
+inner_fold_count <- 3
+tuning_rows <- 25000
+path_length <- 25
+
+
+# 2. Linear-model features -----------------------------------------------------
+# Use the same feature terms and training-only caps as the baseline glm.
+cap_linear <- function(trainX, evalX) {
+  deltaCap <- quantile(trainX$LapTime_Delta, c(0.01, 0.99))
+  degCap <- quantile(trainX$Cumulative_Degradation, c(0.01, 0.99))
+
+  cap <- function(x) {
+    reference <- x$LapTimeSeconds - x$RaceRelativeLapTime
+    x$RaceRelativeLapTime <- pmin(x$LapTimeSeconds, F1_LONG_LAP) - reference
+    x$LapTime_Delta <- pmin(pmax(x$LapTime_Delta, deltaCap[1]), deltaCap[2])
+    x$Cumulative_Degradation <-
+      pmin(pmax(x$Cumulative_Degradation, degCap[1]), degCap[2])
+    x
+  }
+
+  list(train = cap(trainX), eval = cap(evalX))
+}
+
+linear_formula <- ~ TyreLife + Stint + RaceProgressSpline1 +
+  RaceProgressSpline2 + RaceProgressSpline3 + RaceProgressSpline4 +
+  PitStop + Position + Position_Change + RaceRelativeLapTime +
+  LapTime_Delta + Cumulative_Degradation + TyreLifeRatio + LongLapFlag +
+  TyreAgeReviewFlag + Compound + Race + Is2023 + TyreLife:Is2023 +
+  Stint:Is2023 + DriverEnc
+
+build_x_matrices <- function(train_features, eval_features) {
+  train_basis <- splines::ns(train_features$RaceProgress, df = 4)
+  basis_columns <- paste0("RaceProgressSpline", seq_len(ncol(train_basis)))
+  train_features[basis_columns] <- train_basis
+  eval_features[basis_columns] <- splines::ns(
+    eval_features$RaceProgress,
+    knots = attr(train_basis, "knots"),
+    Boundary.knots = attr(train_basis, "Boundary.knots"),
+    intercept = FALSE
   )
-  best_idx <- which.min(abs(cv_fit$lambda - cv_fit$lambda.min))
-  tibble(
-    Alpha       = a_val,
-    Best_Lambda = cv_fit$lambda.min,
-    Sub_CV_AUC  = cv_fit$cvm[best_idx]
+
+  build_matrix <- function(features) {
+    x <- sparse.model.matrix(linear_formula, data = features)
+    x[, colnames(x) != "(Intercept)", drop = FALSE]
+  }
+
+  list(train = build_matrix(train_features), eval = build_matrix(eval_features))
+}
+
+
+# 3. Tune alpha and lambda within a training split -----------------------------
+# cv.glmnet fits a regularization path for each alpha, so each candidate needs
+# only one stratified inner CV run. glmnet standardizes predictors by default.
+tune_glmnet <- function(x, outcome, year, seed) {
+  set.seed(seed)
+  sample_prop <- min(1, tuning_rows / length(outcome))
+  strata <- interaction(year, outcome, drop = TRUE)
+  strata_rows <- split(seq_along(outcome), strata)
+  tuning_rows_sampled <- unlist(lapply(strata_rows, function(rows) {
+    sample_size <- max(1, round(length(rows) * sample_prop))
+    rows[sample.int(length(rows), size = sample_size)]
+  }), use.names = FALSE)
+  tuning_outcome <- outcome[tuning_rows_sampled]
+  tuning_x <- x[tuning_rows_sampled, , drop = FALSE]
+  inner_folds <- make_f1_folds(
+    tuning_outcome, k = inner_fold_count, seed = seed
   )
-}) %>% bind_rows()
 
-print(tune_res)
-best_cfg   <- tune_res %>% arrange(desc(Sub_CV_AUC)) %>% slice(1)
-best_alpha <- best_cfg$Alpha
-best_lam   <- best_cfg$Best_Lambda
-cat(sprintf("Selected alpha = %.1f | lambda = %.6f (Subsample AUC = %.5f)\n",
-            best_alpha, best_lam, best_cfg$Sub_CV_AUC))
+  bind_rows(lapply(alpha_grid, function(alpha_value) {
+    cv_fit <- cv.glmnet(
+      x = tuning_x,
+      y = tuning_outcome,
+      family = "binomial",
+      alpha = alpha_value,
+      type.measure = "auc",
+      foldid = inner_folds,
+      nlambda = path_length,
+      standardize = TRUE
+    )
+    best_idx <- which.min(abs(cv_fit$lambda - cv_fit$lambda.min))
 
-# 4. Run Full 5-Fold Cross-Validation with Tuned Hyperparameters
-# ------------------------------------------------------------------------------
-oof_probs <- numeric(nrow(train))
+    data.frame(
+      Alpha = alpha_value,
+      Lambda = cv_fit$lambda.min,
+      Inner_ROC_AUC = cv_fit$cvm[best_idx]
+    )
+  })) |>
+    arrange(desc(Inner_ROC_AUC), desc(Lambda), desc(Alpha))
+}
 
-for (k in 1:n_folds) {
-  cat(sprintf("Fitting Fold %d / %d...\n", k, n_folds))
-  heldOut <- folds == k
-
-  prepped <- apply_fold_transforms(train[!heldOut, ], train[heldOut, ])
-  x_tr    <- build_x_matrix(prepped$train)
-  y_tr    <- train$PitNextLap[!heldOut]
-  x_val   <- build_x_matrix(prepped$eval)
-
-  fit_k <- glmnet(
-    x      = x_tr,
-    y      = y_tr,
+fit_glmnet <- function(x, outcome, alpha, lambda) {
+  glmnet(
+    x = x,
+    y = outcome,
     family = "binomial",
-    alpha  = best_alpha,
-    lambda = best_lam
-  )
-
-  oof_probs[heldOut] <- as.numeric(
-    predict(fit_k, newx = x_val, s = best_lam, type = "response")
+    alpha = alpha,
+    lambda = lambda,
+    standardize = TRUE
   )
 }
 
-# 5. Evaluate Out-of-Fold Metrics (Overall, 2023, and Non-2023)
-# ------------------------------------------------------------------------------
-eval_metrics <- function(truth_vec, prob_vec) {
-  df_eval <- tibble(
-    truth = factor(truth_vec, levels = c(1, 0)),
-    prob  = prob_vec
-  )
+eval_metrics <- function(truth, probability) {
   tibble(
-    ROC_AUC  = roc_auc_vec(df_eval$truth, df_eval$prob, event_level = "first"),
-    PR_AUC   = pr_auc_vec(df_eval$truth, df_eval$prob, event_level = "first"),
-    Log_Loss = mn_log_loss_vec(df_eval$truth, df_eval$prob, event_level = "first")
+    ROC_AUC = roc_auc_vec(truth, probability, event_level = "first"),
+    PR_AUC = pr_auc_vec(truth, probability, event_level = "first"),
+    Log_Loss = mn_log_loss_vec(truth, probability, event_level = "first")
   )
 }
 
-idx_2023    <- train$Year == 2023
-idx_non2023 <- train$Year != 2023
+
+# 4. Shared stratified outer folds ---------------------------------------------
+train <- read_f1_laps(file.path(repo_root, "data", "train.csv"))
+stopifnot(all(train$PitNextLap %in% 0:1))
+folds <- make_f1_folds(train$PitNextLap)
+pitClass <- factor(train$PitNextLap, levels = c(1, 0),
+                   labels = c("Pit", "NoPit"))
+
+oof <- data.frame(
+  id = train$id,
+  Fold = folds,
+  YearGroup = ifelse(train$Year == 2023, "2023", "Other years"),
+  Actual = pitClass,
+  Glmnet = NA_real_
+)
+tuning_by_fold <- vector("list", F1_FOLDS)
+settings_by_fold <- vector("list", F1_FOLDS)
+
+
+# 5. Tune and validate each outer fold -----------------------------------------
+validation_start <- Sys.time()
+for (fold in seq_len(F1_FOLDS)) {
+  message("Tuning and training fold ", fold, " of ", F1_FOLDS)
+  heldOut <- folds == fold
+  training_data <- train[!heldOut, ]
+  validation_data <- train[heldOut, ]
+
+  prepared <- prepare_f1_split(training_data, validation_data)
+  linear <- cap_linear(prepared$train, prepared$assessment)
+  matrices <- build_x_matrices(linear$train, linear$eval)
+  x_train <- matrices$train
+  x_validation <- matrices$eval
+  outcome <- train$PitNextLap[!heldOut]
+
+  tuning_scores <- tune_glmnet(
+    x_train, outcome, training_data$Year, F1_SEED + fold
+  )
+  best_settings <- tuning_scores[1, ]
+  tuning_by_fold[[fold]] <- mutate(tuning_scores, Fold = fold)
+  settings_by_fold[[fold]] <- mutate(best_settings, Fold = fold)
+
+  fold_fit <- fit_glmnet(
+    x_train, outcome, best_settings$Alpha, best_settings$Lambda
+  )
+  oof$Glmnet[heldOut] <- as.numeric(
+    predict(fold_fit, newx = x_validation, type = "response")
+  )
+  message(
+    "Fold ", fold, " done: alpha = ", best_settings$Alpha,
+    ", lambda = ", signif(best_settings$Lambda, 5)
+  )
+}
+validation_seconds <- as.numeric(
+  difftime(Sys.time(), validation_start, units = "secs")
+)
+stopifnot(all(is.finite(oof$Glmnet)),
+          all(oof$Glmnet >= 0 & oof$Glmnet <= 1))
+tuning_results <- bind_rows(tuning_by_fold)
+selected_settings <- bind_rows(settings_by_fold)
+oof_probs <- oof$Glmnet
+
+
+# 6. Out-of-fold scores ---------------------------------------------------------
+fold_results <- bind_rows(lapply(seq_len(F1_FOLDS), function(fold) {
+  rows <- oof$Fold == fold
+  eval_metrics(oof$Actual[rows], oof$Glmnet[rows]) |>
+    mutate(Fold = fold)
+}))
+cv_summary <- fold_results |>
+  summarise(across(
+    c(ROC_AUC, PR_AUC, Log_Loss),
+    list(Mean = mean, SD = sd)
+  ))
 
 results_summary <- bind_rows(
-  eval_metrics(train$PitNextLap, oof_probs) %>% mutate(Split = "Overall"),
-  eval_metrics(train$PitNextLap[idx_2023], oof_probs[idx_2023]) %>% mutate(Split = "2023"),
-  eval_metrics(train$PitNextLap[idx_non2023], oof_probs[idx_non2023]) %>% mutate(Split = "Non-2023")
-) %>% select(Split, ROC_AUC, PR_AUC, Log_Loss)
+  eval_metrics(oof$Actual, oof$Glmnet) |> mutate(Split = "Overall"),
+  eval_metrics(oof$Actual[oof$YearGroup == "2023"],
+               oof$Glmnet[oof$YearGroup == "2023"]) |> mutate(Split = "2023"),
+  eval_metrics(oof$Actual[oof$YearGroup == "Other years"],
+               oof$Glmnet[oof$YearGroup == "Other years"]) |>
+    mutate(Split = "Non-2023")
+) |>
+  select(Split, ROC_AUC, PR_AUC, Log_Loss)
 
-print(results_summary)
+cat("\nInner-CV tuning results by outer fold:\n")
+print(tuning_results, row.names = FALSE, digits = 5)
+cat("\nSelected settings by outer fold:\n")
+print(selected_settings, row.names = FALSE, digits = 5)
+cat("\nRegularized logistic regression, pooled out-of-fold scores:\n")
+print(results_summary, row.names = FALSE, digits = 5)
+cat("\nMean and standard deviation across the five folds:\n")
+print(cv_summary, row.names = FALSE, digits = 5)
 
-elapsed_mins <- as.numeric(difftime(Sys.time(), start_time, units = "mins"))
-cat(sprintf("Done! Total Runtime: %.2f minutes\n", elapsed_mins))
+
+# 7. Refit on all labeled laps and predict the competition test set -------------
+# Choose the most frequently selected alpha; use its median selected lambda.
+final_alpha <- selected_settings |>
+  count(Alpha, name = "times_chosen") |>
+  arrange(desc(times_chosen), desc(Alpha)) |>
+  slice(1) |>
+  pull(Alpha)
+final_lambda <- median(selected_settings$Lambda[
+  selected_settings$Alpha == final_alpha
+])
+
+refit_start <- Sys.time()
+finalPrep <- fit_f1_prep(train)
+finalRawFeatures <- f1_features(
+  train, finalPrep, oof_driver_encoding(train)
+)
+finalCaps <- cap_linear(finalRawFeatures, finalRawFeatures)
+finalFeatures <- finalCaps$train
+final_x <- build_x_matrices(finalFeatures, finalFeatures)$train
+finalFit <- fit_glmnet(
+  final_x, train$PitNextLap, final_alpha, final_lambda
+)
+refit_seconds <- as.numeric(
+  difftime(Sys.time(), refit_start, units = "secs")
+)
+
+prediction_start <- Sys.time()
+test <- read_f1_laps(file.path(repo_root, "data", "test.csv"))
+testFeatures <- f1_features(
+  test, finalPrep, apply_driver_encoder(finalPrep$driver, test)
+)
+testFeatures <- cap_linear(finalRawFeatures, testFeatures)$eval
+test_x <- build_x_matrices(finalFeatures, testFeatures)$eval
+test_probabilities <- as.numeric(
+  predict(finalFit, newx = test_x, type = "response")
+)
+stopifnot(length(test_probabilities) == nrow(test),
+          all(is.finite(test_probabilities)),
+          all(test_probabilities >= 0 & test_probabilities <= 1))
+submission <- data.frame(id = test$id, PitNextLap = test_probabilities)
+prediction_seconds <- as.numeric(
+  difftime(Sys.time(), prediction_start, units = "secs")
+)
+
+runtime_summary <- data.frame(
+  Stage = c("Tuning and five-fold validation", "Final refit",
+            "Test predictions", "Total"),
+  Seconds = c(
+    validation_seconds, refit_seconds, prediction_seconds,
+    as.numeric(difftime(Sys.time(), start_time, units = "secs"))
+  )
+)
+runtime_summary$Minutes <- runtime_summary$Seconds / 60
+cat("\nFinal settings: alpha =", final_alpha,
+    "| lambda =", signif(final_lambda, 5), "\n")
+print(runtime_summary, row.names = FALSE, digits = 5)
+session_info <- sessionInfo()
