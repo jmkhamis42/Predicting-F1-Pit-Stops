@@ -57,13 +57,16 @@ print(results_summary, row.names = FALSE, digits = 5)
 curves <- do.call(rbind, curvePoints)
 curves$Group <- factor(curves$Group, levels = groups)
 
-rocPlot <- ggplot(curves, aes(FPR, TPR)) +
-  geom_abline(slope = 1, intercept = 0, color = "grey65", linetype = "dashed") +
-  geom_path(color = treeColor, linewidth = 0.75) +
-  facet_wrap(~ Group, nrow = 1) +
-  coord_fixed() +
-  labs(x = "False positive rate", y = "True positive rate") +
-  plotTheme
+source("R/presentation_roc.R")
+rocPlot <- plot_roc(
+  as.integer(oof$Actual == "Pit"), oof$XGBoost, train$Year,
+  model_name = "XGBoost"
+)
+
+# Fixed export dimensions keep the labels readable in the presentation.
+dir.create("figures", showWarnings = FALSE)
+ggsave("figures/slide_roc_xgboost.png", plot = rocPlot,
+       width = 8.6, height = 3.4, units = "in", dpi = 300, bg = "white")
 
 # 3. Plot feature gain
 #Show which features improved the training objective most when used to split
@@ -104,3 +107,6 @@ topPlot <- ggplot(topDecile, aes(Group, Lift)) +
 #Count correct and missed pit predictions on the held-out laps
 confusionMatrix <- yardstick::conf_mat(oof, truth = Actual, estimate = Predicted)
 confusionPlot <- autoplot(confusionMatrix, type = "heatmap")
+
+print(rocPlot)
+cat("\nROC image saved to figures/slide_roc_xgboost.png\n")
