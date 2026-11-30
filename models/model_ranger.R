@@ -20,10 +20,7 @@ source("R/model_data.R")   # shared data loading, folds, and Driver encoding
 start_time <- Sys.time()
 
 
-# 1. Set up the random forest and tuning settings --------------------------
-# Tune on up to 25,000 stratified rows from each outer training split.
-# Each candidate uses an inner 80/20 split, prepared separately from the
-# outer validation fold. The selected model then trains on the full outer split.
+# 1. Set up the random forest and tuning settings
 tuningRows <- 25000
 threads <- 6
 tuning_grid <- expand.grid(
@@ -36,8 +33,7 @@ fit_ranger <- function(features, outcome, settings, seed, importance = "none") {
   training_data <- features
   training_data$PitNextLap <- outcome
 
-  # Keep Race and Compound as factors. Tree models use the uncapped values.
-  # rand_forest() with the ranger engine produces class probabilities.
+  # Keep Race and Compound as factors.
   pit_model <- rand_forest(
     mode = "classification",
     mtry = settings$mtry,
@@ -93,7 +89,7 @@ tune_ranger <- function(laps, seed) {
 }
 
 
-# 2. Load data and assign the shared stratified five-fold split -------------
+# 2. Load data and assign the shared stratified five-fold split
 train <- read_f1_laps("data/train.csv")
 stopifnot(all(train$PitNextLap %in% 0:1))
 folds <- make_f1_folds(train$PitNextLap)   # same folds and seed as the other models
@@ -110,7 +106,7 @@ tuning_by_fold <- vector("list", F1_FOLDS)
 fold_settings <- vector("list", F1_FOLDS)
 
 
-# 3. Tune within each training split, then predict its held-out fold --------
+# 3. Tune within each training split, then predict its held-out fold
 validation_start <- Sys.time()
 for (fold in seq_len(F1_FOLDS)) {
   message("Tuning and training fold ", fold, " of ", F1_FOLDS)
@@ -139,7 +135,7 @@ tuning_results <- bind_rows(tuning_by_fold)
 selected_settings <- bind_rows(fold_settings)
 
 
-# 4. Score the out-of-fold predictions ------------------------------------
+# 4. Score the out-of-fold predictions
 # Pit is the first factor level, so all metrics use it as the positive class.
 scoring <- metric_set(roc_auc, pr_auc, mn_log_loss)
 fold_results <- oof |>
@@ -168,7 +164,7 @@ cat("\nMean and standard deviation across the five folds:\n")
 print(cv_summary)
 
 
-# 5. Select final settings and refit on all labeled laps -------------------
+# 5. Select final settings and refit on all labeled laps
 # Select using the mean inner-validation AUC for each candidate.
 tuning_summary <- tuning_results |>
   group_by(mtry, min_n, trees) |>
@@ -195,7 +191,7 @@ feature_importance <- data.frame(
   arrange(desc(Importance))
 
 
-# 6. Generate final predictions for Kaggle's separate test set -------------
+# 6. Generate final predictions for Kaggle's separate test set
 prediction_start <- Sys.time()
 test <- read_f1_laps("data/test.csv")
 testFeatures <- f1_features(test, finalPrep, apply_driver_encoder(finalPrep$driver, test))
@@ -210,7 +206,7 @@ prediction_seconds <- as.numeric(difftime(Sys.time(), prediction_start, units = 
 # write.csv(submission, "tables/ranger_submission.csv", row.names = FALSE)
 
 
-# 7. Record runtime and package versions ----------------------------------
+# 7. Record runtime and package versions
 runtime_summary <- data.frame(
   Stage = c("Tuning and five-fold validation", "Final refit", "Test predictions", "Total"),
   Seconds = c(validation_seconds, refit_seconds, prediction_seconds,

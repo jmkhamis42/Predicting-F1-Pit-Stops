@@ -44,6 +44,7 @@ Predicting-F1-Pit-Stops/
 │   ├── model_glm.R                # Baseline logistic regression
 │   ├── model_glmnet.R             # Regularized logistic regression
 │   ├── model_ranger.R             # Random forest tuning, validation, and test predictions
+│   ├── ranger_results.R           # Random forest ROC, precision-recall, importance, confusion matrix
 │   ├── xgboost.R                  # XGBoost validation fits and final training (tidymodels)
 │   └── xgboost_results.R          # XGBoost scores, ROC curves, feature gain, lift, confusion matrix
 ├── figures/                       # EDA figures used in the report
@@ -80,10 +81,11 @@ The competition data (`train.csv` and `test.csv`) is stored in the `data/` folde
     source("models/model_glmnet.R")
     ```
 
-4. **Train and evaluate the random forest**:
+4. **Train and evaluate the random forest and make the report graphs** in the same R session:
 
     ```r
     source("models/model_ranger.R")
+    source("models/ranger_results.R")
     ```
 
     - Uses `rand_forest()` with the `ranger` engine and the shared stratified 5-fold split.
@@ -91,6 +93,7 @@ The competition data (`train.csv` and `test.csv`) is stored in the `data/` folde
     - Prints `results_summary` with ROC-AUC, PR-AUC, and log loss overall, in 2023, and outside 2023. `fold_results` contains each fold's scores, and `cv_summary` reports their means and standard deviations.
     - After the final refit and test predictions, prints `runtime_summary` with tuning and validation, final refit, prediction, and total runtime. The script is finished when this table appears and the R console's `>` prompt returns.
     - The trained workflow (`finalWorkflow`), ranger fit (`finalFit`), held-out predictions (`oof`), feature importance (`feature_importance`), and package versions (`session_info`) stay in memory.
+    - The results script displays `rocPlot`. Enter `prPlot`, `importancePlot`, or `confusionPlot` to view another graph. It uses the fitted model and predictions already in memory. Commented `ggsave()` commands export the graphs to `figures/`.
     - Final test probabilities are stored in `submission`. Export them when needed:
 
         ```r
