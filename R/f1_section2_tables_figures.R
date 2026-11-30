@@ -1,13 +1,13 @@
 # F1 Pit-Stop Prediction: Section 2 tables and additional EDA figures
 # Source: https://www.kaggle.com/competitions/playground-series-s6e5/data
-# Use this script with train.csv in the working directory.
+# Run from the repository root (open Predicting-F1-Pit-Stops.Rproj); data files go in data/.
 
 
 library(dplyr)
 library(ggplot2)
 library(knitr)
 
-trainRaw <- read.csv("train.csv", fileEncoding = "UTF-8")
+trainRaw <- read.csv("data/train.csv", fileEncoding = "UTF-8")
 train <- trainRaw |> mutate(LapTimeSeconds = LapTime..s.)
 
 dir.create("figures", showWarnings = FALSE)

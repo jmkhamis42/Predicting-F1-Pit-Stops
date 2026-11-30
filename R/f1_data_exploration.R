@@ -6,9 +6,9 @@
 library(dplyr)
 library(ggplot2)
 
-trainRaw <- read.csv("train.csv", fileEncoding = "UTF-8",
+trainRaw <- read.csv("data/train.csv", fileEncoding = "UTF-8",
                      na.strings = c("", "NA", "NaN"))
-testRaw <- read.csv("test.csv", fileEncoding = "UTF-8",
+testRaw <- read.csv("data/test.csv", fileEncoding = "UTF-8",
                     na.strings = c("", "NA", "NaN"))
 
 

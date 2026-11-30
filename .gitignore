@@ -1,0 +1,8 @@
+# Generated figures (recreated by the scripts)
+figures/
+
+# R and RStudio files
+.Rhistory
+.RData
+.Rproj.user/
+Rplots.pdf

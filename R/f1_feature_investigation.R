@@ -1,6 +1,6 @@
 # F1 Pit-Stop Prediction: 2023 anomaly and Driver investigation
 # Source: https://www.kaggle.com/competitions/playground-series-s6e5/data
-# Use with train.csv, test.csv, and f1_driver_encoding.R in the working directory.
+# Run from the repository root (open Predicting-F1-Pit-Stops.Rproj); data files go in data/.
 #
 #
 # Part A checks whether the low 2023 pit rate is real behavior or a data artifact.
@@ -9,13 +9,13 @@
 
 library(dplyr)
 library(ggplot2)
-source("f1_driver_encoding.R")
+source("R/f1_driver_encoding.R")
 
 SEED <- 3220   
 set.seed(SEED)
 
-train <- read.csv("train.csv", fileEncoding = "UTF-8")
-test  <- read.csv("test.csv",  fileEncoding = "UTF-8")
+train <- read.csv("data/train.csv", fileEncoding = "UTF-8")
+test  <- read.csv("data/test.csv",  fileEncoding = "UTF-8")
 train$Is2023 <- as.integer(train$Year == 2023)
 test$Is2023  <- as.integer(test$Year == 2023)
 dir.create("figures", showWarnings = FALSE)

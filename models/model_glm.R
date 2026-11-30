@@ -1,20 +1,19 @@
 # F1 Pit-Stop Prediction: Baseline logistic regression (glm)
 # Source: https://www.kaggle.com/competitions/playground-series-s6e5/data
-# Use with train.csv, test.csv, and f1_driver_encoding.R in the working directory.
+# Run from the repository root (open Predicting-F1-Pit-Stops.Rproj); data files go in data/.
 
 library(dplyr)
 library(yardstick)
 library(splines)
-source("f1_driver_encoding.R")
+source("R/f1_driver_encoding.R")
 
 
 # Step 1: Load data -------------------------------------------------------
-train <- read.csv("train.csv", fileEncoding = "UTF-8") |> rename(LapTimeSeconds = LapTime..s.)
-test  <- read.csv("test.csv",  fileEncoding = "UTF-8") |> rename(LapTimeSeconds = LapTime..s.)
+train <- read.csv("data/train.csv", fileEncoding = "UTF-8") |> rename(LapTimeSeconds = LapTime..s.)
 
-# Use the same category levels in train and test
-raceLevels     <- sort(unique(c(train$Race, test$Race)))
-compoundLevels <- sort(unique(c(train$Compound, test$Compound)))
+# Fixed category levels, so every fold uses the same categories
+raceLevels     <- sort(unique(train$Race))
+compoundLevels <- sort(unique(train$Compound))
 
 
 # Step 2: Feature functions -----------------------------------------------
@@ -27,7 +26,7 @@ learn_prep <- function(tr) {
        degCap   = quantile(tr$Cumulative_Degradation, c(0.01, 0.99)))
 }
 
-# apply_prep(): apply the learned values to training, validation, or test rows
+# apply_prep(): apply the learned values to training or validation rows
 apply_prep <- function(df, pp) {
   df |>
     left_join(pp$medians, by = c("Race", "Compound")) |>
@@ -94,16 +93,3 @@ print(results |> group_by(Is2023) |> scoring(truth, prob))
 cat("\nTrivial 'no pit' model, all laps:\n")
 print(results |> scoring(truth, trivial))
 cat("\nCV runtime:", format(runtime), "\n")
-
-
-# Step 7: Final model and Kaggle submission --------------------------------
-pp   <- learn_prep(train)
-full <- apply_prep(train, pp)
-tst  <- apply_prep(test, pp)
-full$DriverEnc <- oof_driver_encoding(full, seed = 3220)
-tst$DriverEnc  <- apply_driver_encoder(fit_driver_encoder(full), tst)
-final <- glm(f, data = full, family = binomial)
-
-submission <- data.frame(id = test$id, PitNextLap = predict(final, tst, type = "response"))
-write.csv(submission, "submission_glm.csv", row.names = FALSE)
-cat("\nSaved submission_glm.csv with", nrow(submission), "rows\n")
