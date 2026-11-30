@@ -16,13 +16,13 @@ This repository contains all R code and modeling pipelines used to predict the p
 
 ## Environment & Reproducibility
 
-- **R Version:** `4.6.1` (the XGBoost report run used R `4.5.3` and xgboost `3.2.1.1`)
+- **R Version:** `4.6.1` (the XGBoost report run used R `4.5.3` and xgboost `3.2.1.1`; the rpart report run used R `4.4.0` and rpart `4.1.23`)
 - **Random Seed:** `set.seed(3220)` (locked prior to generating stratified 5-fold splits and fitting stochastic models)
 - **Required R Packages:**
 
     ```r
-    install.packages(c("dplyr", "ggplot2", "knitr", "glmnet", "rpart", "ranger",
-                       "xgboost", "yardstick", "tidymodels"))
+    install.packages(c("dplyr", "ggplot2", "knitr", "glmnet", "rpart", "rpart.plot",
+                       "ranger", "xgboost", "yardstick", "tidymodels"))
     ```
 
 ---
@@ -43,6 +43,8 @@ Predicting-F1-Pit-Stops/
 ├── models/
 │   ├── model_glm.R                # Baseline logistic regression
 │   ├── model_glmnet.R             # Regularized logistic regression
+│   ├── model_rpart.R              # Classification tree tuning, validation, and final tree
+│   ├── rpart_results.R            # Classification tree vs. glm, feature importance, tree diagram
 │   ├── model_ranger.R             # Random forest tuning, validation, and test predictions
 │   ├── ranger_results.R           # Random forest ROC, precision-recall, importance, confusion matrix
 │   ├── xgboost.R                  # XGBoost validation fits and final training (tidymodels)
@@ -51,8 +53,6 @@ Predicting-F1-Pit-Stops/
 └── tables/
     └── summary_table.csv          # Table 2 in the report
 ```
-
-The model script for `rpart` will be added to `models/` when it is completed.
 
 ---
 
@@ -111,3 +111,17 @@ The competition data (`train.csv` and `test.csv`) is stored in the `data/` folde
     - The results script prints `results_summary` with ROC-AUC, PR-AUC, and log loss overall, in 2023, and outside 2023.
     - Enter `rocPlot`, `gainPlot`, `topPlot`, or `confusionPlot` in the console to view a graph.
     - The trained workflow (`finalWorkflow`), XGBoost fit (`finalFit`), and held-out predictions (`oof`) stay in memory.
+
+6. **Train and evaluate the classification tree and make the report graphs** in the same R session:
+
+    ```r
+    source("models/model_rpart.R")
+    source("models/rpart_results.R")
+    ```
+
+    - Uses `rpart` with the shared features and stratified 5-fold split, with `Race` and `Compound` kept as factors.
+    - Tunes `cp` (`0.01`, `0.005`, `0.001`, `0.0005`, `0.0001`) with three inner folds inside each training fold. ROC-AUC is the main metric. Among values within `0.01` of the best ROC-AUC, average precision decides only when its gain is larger than the ROC-AUC loss. Exact ties use the larger `cp`.
+    - Prints `results_summary` with ROC-AUC, PR-AUC, and log loss overall, in 2023, and outside 2023. `fold_results` contains each fold's scores, `tuning_results` the inner-fold scores, and `selected_settings` the chosen `cp` values.
+    - Refits the final tree on all labeled laps with the most often chosen `cp`, then prints `runtime_summary`.
+    - The final tree (`finalFit`), held-out predictions (`oof`), feature importance (`feature_importance`), and package versions (`session_info`) stay in memory. The random forest and XGBoost scripts reuse some of these names, so run each model's results script before training another model.
+    - The results script reruns `model_glm.R` to compare both models on the same folds. Enter `resultsPlot` or `importancePlot`, or run `draw_tree_top()`, to view a graph. Commented commands export the graphs to `figures/`.
