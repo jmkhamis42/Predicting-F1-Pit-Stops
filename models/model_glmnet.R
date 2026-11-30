@@ -1,8 +1,6 @@
-# ==============================================================================
 # CSC 3220 - Predicting F1 Pit Stops (Team 1)
-# Model: Regularized Logistic Regression (glmnet - Sparse & Fast)
+# Model: Regularized Logistic Regression (glmnet - Sparse & Fast Section 3.3 from Report)
 # Owner: Dylan Watson
-# ==============================================================================
 
 library(dplyr)
 library(Matrix)
@@ -12,7 +10,6 @@ library(yardstick)
 source("R/f1_driver_encoding.R")
 start_time <- Sys.time()
 
-# ------------------------------------------------------------------------------
 # 1. Load Raw Data & Base Cleaning
 # ------------------------------------------------------------------------------
 train_raw <- read.csv("data/train.csv", stringsAsFactors = FALSE)
@@ -33,9 +30,7 @@ prep_base <- function(df) {
 
 train_df <- prep_base(train_raw)
 
-# ------------------------------------------------------------------------------
 # 2. Shared Stratified 5-Fold Cross-Validation Split (seed = 3220)
-# ------------------------------------------------------------------------------
 set.seed(3220)
 n_folds <- 5
 train_df$fold <- NA_integer_
@@ -48,9 +43,7 @@ neg_idx <- which(train_df$PitNextLap == 0)
 train_df$fold[neg_idx] <- sample(rep(1:n_folds, length.out = length(neg_idx)))
 train_df$fold[pos_idx] <- sample(rep(1:n_folds, length.out = length(pos_idx)))
 
-# ------------------------------------------------------------------------------
 # 3. Leak-Free Fold Preprocessing & Sparse Matrix Builder
-# ------------------------------------------------------------------------------
 apply_fold_transforms <- function(tr_data, eval_data, fold_seed = 3220) {
   tr_data$DriverEnc   <- oof_driver_encoding(tr_data, seed = fold_seed)
   encoder             <- fit_driver_encoder(tr_data)
@@ -104,9 +97,7 @@ build_x_matrix <- function(df) {
   sparse.model.matrix(linear_formula, data = df)
 }
 
-# ------------------------------------------------------------------------------
-# 4. Tune (Alpha, Lambda) Once on a 25% Stratified Subsample (per Section 3.3)
-# ------------------------------------------------------------------------------
+# 4. Tune (Alpha, Lambda) Once on a 25% Stratified Subsample (Section 3.3 of the Report)
 cat("Tuning alpha and lambda on 25% stratified subsample...\n")
 set.seed(3220)
 sub_idx <- c(
@@ -146,9 +137,7 @@ best_lam   <- best_cfg$Best_Lambda
 cat(sprintf("Selected alpha = %.1f | lambda = %.6f (Subsample AUC = %.5f)\n",
             best_alpha, best_lam, best_cfg$Sub_CV_AUC))
 
-# ------------------------------------------------------------------------------
 # 5. Run Full 5-Fold Cross-Validation with Tuned Hyperparameters
-# ------------------------------------------------------------------------------
 oof_probs <- numeric(nrow(train_df))
 
 for (k in 1:n_folds) {
@@ -174,9 +163,7 @@ for (k in 1:n_folds) {
   )
 }
 
-# ------------------------------------------------------------------------------
 # 6. Evaluate Out-of-Fold Metrics (Overall, 2023, and Non-2023)
-# ------------------------------------------------------------------------------
 eval_metrics <- function(truth_vec, prob_vec) {
   df_eval <- tibble(
     truth = factor(truth_vec, levels = c(1, 0)),
