@@ -5,41 +5,28 @@
 library(dplyr)
 library(yardstick)
 library(splines)
-source("R/f1_driver_encoding.R")
+source("R/model_data.R")   # shared data loading, folds, and features (also loads the Driver encoding)
 
 
-# Step 1: Load data -------------------------------------------------------
-train <- read.csv("data/train.csv", fileEncoding = "UTF-8") |> rename(LapTimeSeconds = LapTime..s.)
-
-# Fixed category levels, so every fold uses the same categories
-raceLevels     <- sort(unique(train$Race))
-compoundLevels <- sort(unique(train$Compound))
+# Step 1: Load data and assign the shared folds ----------------------------
+train <- read_f1_laps("data/train.csv")
+folds <- make_f1_folds(train$PitNextLap)   # same stratified folds as every model (seed 3220)
 
 
-# Step 2: Feature functions -----------------------------------------------
-# learn_prep(): learn medians and caps from TRAINING rows only (avoids leakage)
-learn_prep <- function(tr) {
-  list(medians  = tr |> group_by(Race, Compound) |>
-         summarize(MedianLap = median(LapTimeSeconds), .groups = "drop"),
-       overall  = median(tr$LapTimeSeconds),
-       deltaCap = quantile(tr$LapTime_Delta, c(0.01, 0.99)),
-       degCap   = quantile(tr$Cumulative_Degradation, c(0.01, 0.99)))
-}
-
-# apply_prep(): apply the learned values to training or validation rows
-apply_prep <- function(df, pp) {
-  df |>
-    left_join(pp$medians, by = c("Race", "Compound")) |>
-    mutate(MedianLap = coalesce(MedianLap, pp$overall),
-           RelLapTime = pmin(LapTimeSeconds, 300) - MedianLap,     # race-relative lap time, capped
-           LapTime_Delta = pmin(pmax(LapTime_Delta, pp$deltaCap[1]), pp$deltaCap[2]),
-           Cumulative_Degradation = pmin(pmax(Cumulative_Degradation, pp$degCap[1]), pp$degCap[2]),
-           Is2023 = as.integer(Year == 2023),                       # replaces Year
-           TyreLifeRatio = TyreLife / LapNumber,
-           LongLapFlag = as.integer(LapTimeSeconds > 300),
-           TyreAgeReviewFlag = as.integer(TyreLife > LapNumber),
-           Race = factor(Race, levels = raceLevels),
-           Compound = factor(Compound, levels = compoundLevels))
+# Step 2: Linear-model extras on top of the shared features ----------------
+# Logistic regression is sensitive to extreme values, so cap them using limits
+# learned from the training rows only. Tree models skip this step.
+cap_linear <- function(trainX, evalX) {
+  deltaCap <- quantile(trainX$LapTime_Delta, c(0.01, 0.99))
+  degCap   <- quantile(trainX$Cumulative_Degradation, c(0.01, 0.99))
+  cap <- function(x) {
+    reference <- x$LapTimeSeconds - x$RaceRelativeLapTime                 # race + compound median
+    x$RaceRelativeLapTime <- pmin(x$LapTimeSeconds, 300) - reference       # cap lap time at 300 s
+    x$LapTime_Delta <- pmin(pmax(x$LapTime_Delta, deltaCap[1]), deltaCap[2])
+    x$Cumulative_Degradation <- pmin(pmax(x$Cumulative_Degradation, degCap[1]), degCap[2])
+    x
+  }
+  list(train = cap(trainX), eval = cap(evalX))
 }
 
 
@@ -47,39 +34,27 @@ apply_prep <- function(df, pp) {
 # ns() = natural spline for the curved RaceProgress effect
 # TyreLife:Is2023 and Stint:Is2023 = 2023 interactions
 f <- PitNextLap ~ TyreLife + Stint + ns(RaceProgress, df = 4) + PitStop +
-  Position + Position_Change + RelLapTime + LapTime_Delta + Cumulative_Degradation +
+  Position + Position_Change + RaceRelativeLapTime + LapTime_Delta + Cumulative_Degradation +
   TyreLifeRatio + LongLapFlag + TyreAgeReviewFlag + Compound + Race +
   Is2023 + TyreLife:Is2023 + Stint:Is2023 + DriverEnc
 
 
-# Step 4: Stratified 5-fold split (same code and seed in every model script)
-set.seed(3220)
-folds <- integer(nrow(train))
-for (cls in 0:1) {
-  idx <- which(train$PitNextLap == cls)
-  folds[idx] <- sample(rep(1:5, length.out = length(idx)))
-}
-
-
-# Step 5: Cross-validation ------------------------------------------------
+# Step 4: Cross-validation ------------------------------------------------
 oof <- numeric(nrow(train))
 start <- Sys.time()
-for (k in 1:5) {
-  tr  <- train[folds != k, ]
-  val <- train[folds == k, ]
-  pp  <- learn_prep(tr)
-  tr  <- apply_prep(tr, pp)
-  val <- apply_prep(val, pp)
-  tr$DriverEnc  <- oof_driver_encoding(tr, seed = 3220)
-  val$DriverEnc <- apply_driver_encoder(fit_driver_encoder(tr), val)
-  fit <- glm(f, data = tr, family = binomial)
-  oof[folds == k] <- predict(fit, val, type = "response")
+for (k in 1:F1_FOLDS) {
+  heldOut  <- folds == k
+  prepared <- prepare_f1_split(train[!heldOut, ], train[heldOut, ])   # leak-free shared features
+  linear   <- cap_linear(prepared$train, prepared$assessment)
+  linear$train$PitNextLap <- train$PitNextLap[!heldOut]
+  fit <- glm(f, data = linear$train, family = binomial)
+  oof[heldOut] <- predict(fit, linear$eval, type = "response")
   cat("Fold", k, "done\n")
 }
 runtime <- Sys.time() - start
 
 
-# Step 6: Score -----------------------------------------------------------
+# Step 5: Score -----------------------------------------------------------
 results <- tibble(truth   = factor(train$PitNextLap, levels = c(1, 0)),  # pit class (1) first
                   prob    = oof,
                   trivial = mean(train$PitNextLap),                       # "nobody pits" reference

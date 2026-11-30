@@ -13,7 +13,7 @@
 #Depth 6 at 0.06 was close (0.94478) and scored highest in folds 1 and 4.
 library(xgboost)
 suppressPackageStartupMessages(library(tidymodels))
-source("f1_model_data.R")
+source("R/model_data.R")
 start_time <- Sys.time()
 
 # 1. Set up the model settings and workflow
@@ -66,7 +66,7 @@ fit_xgboost <- function(features, outcome, depth, rounds, seed) {
 
 # 2. Load the data and assign the shared folds
 #Use the shared stratified folds so each lap has one held-out prediction
-train <- read_f1_laps("train.csv")
+train <- read_f1_laps("data/train.csv")
 stopifnot(all(train$PitNextLap %in% 0:1))
 folds <- make_f1_folds(train$PitNextLap)
 #Put Pit first so tidymodels treats a next-lap stop as the positive class

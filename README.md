@@ -10,113 +10,83 @@
 
 ## Overview
 
-<<<<<<< Updated upstream
-This repository contains all R code and modeling pipelines used to predict the probability that a Formula 1 driver will pit on the next lap (`PitNextLap`, binary `0/1`) using information available at the end of the current lap. Candidate models are evaluated and tuned using stratified 5-fold cross-validation on **ROC-AUC**.
-=======
-This repository uses R to predict the probability that a Formula 1 driver will pit on the next lap (`PitNextLap`, binary `0/1`) using information available at the end of the current lap. The XGBoost report graphs use held-out predictions from five stratified validation folds.
->>>>>>> Stashed changes
+This repository contains all R code and modeling pipelines used to predict the probability that a Formula 1 driver will pit on the next lap (`PitNextLap`, binary `0/1`) using information available at the end of the current lap. Candidate models are evaluated and tuned using stratified 5-fold cross-validation on **ROC-AUC**, and every model is scored on the same held-out folds.
 
 ---
 
 ## Environment & Reproducibility
 
-- **R Version:** The XGBoost report run used R `4.5.3` and xgboost `3.2.1.1`.
+- **R Version:** `4.6.1` (the XGBoost report run used R `4.5.3` and xgboost `3.2.1.1`)
 - **Random Seed:** `set.seed(3220)` (locked prior to generating stratified 5-fold splits and fitting stochastic models)
-<<<<<<< Updated upstream
 - **Required R Packages:**
 
-=======
-- **R packages for exploration and XGBoost:**
-    
->>>>>>> Stashed changes
     ```r
-    install.packages(c("dplyr", "ggplot2", "knitr", "tidymodels", "xgboost"))
+    install.packages(c("dplyr", "ggplot2", "knitr", "glmnet", "rpart", "ranger",
+                       "xgboost", "yardstick", "tidymodels"))
     ```
 
 ---
 
 ## Repository Structure
 
-<<<<<<< Updated upstream
 ```
 Predicting-F1-Pit-Stops/
 ├── README.md
-├── Predicting-F1-Pit-Stops.Rproj   # open this so R runs from the repository root
-├── data/                           # Kaggle data files: train.csv, test.csv, sample_submission.csv
+├── Predicting-F1-Pit-Stops.Rproj  # open this so R runs from the repository root
+├── data/                          # Kaggle data files: train.csv, test.csv
 ├── R/
-│   ├── f1_data_exploration.R       # Data loading, missing/duplicate checks, and initial EDA
-│   ├── f1_feature_investigation.R  # 2023 pit-rate anomaly and Driver investigation (Figure 6)
-│   ├── f1_section2_tables_figures.R# Section 2 summary table and EDA figures (Figures 7–9)
-│   └── f1_driver_encoding.R        # Year-adjusted smoothed target encoding for Driver (m = 50)
+│   ├── data_exploration.R         # Data loading, missing/duplicate checks, and initial EDA
+│   ├── feature_investigation.R    # 2023 pit-rate anomaly and Driver investigation (Figure 6)
+│   ├── section2_tables_figures.R  # Section 2 summary table and EDA figures (Figures 7–9)
+│   ├── driver_encoding.R          # Year-adjusted smoothed target encoding for Driver (m = 50)
+│   └── model_data.R               # Shared data loading, folds, and features used by every model
 ├── models/
-│   └── model_glm.R                 # Baseline logistic regression
+│   ├── model_glm.R                # Baseline logistic regression
+│   ├── model_glmnet.R             # Regularized logistic regression
+│   ├── xgboost.R                  # XGBoost validation fits and final training (tidymodels)
+│   └── xgboost_results.R          # XGBoost scores, ROC curves, feature gain, lift, confusion matrix
+├── figures/                       # EDA figures used in the report
 └── tables/
-    └── summary_table.csv           # Table 2 in the report
+    └── summary_table.csv          # Table 2 in the report
 ```
 
-Model scripts for `glmnet`, `rpart`, `ranger`, and `xgboost` will be added to `models/` as they are completed.
+Model scripts for `rpart` and `ranger` will be added to `models/` as they are completed.
 
 ---
 
 ## Data
 
-The competition data (`train.csv`, `test.csv`, and `sample_submission.csv`) is stored in the `data/` folder. It comes from the [Kaggle competition page](https://www.kaggle.com/competitions/playground-series-s6e5/data).
-=======
-- `train.csv` – Labeled training dataset (439,140 rows)
-- `test.csv` – Unlabeled competition test dataset (188,165 rows)
-- `sample_submission.csv` – Template submission file (`id`, `PitNextLap`)
-- `f1_data_exploration.R` – Initial data loading, missing/duplicate checks, and exploratory analysis
-- `f1_feature_investigation.R` – Investigation of the 2023 pit-rate anomaly and feature relationships
-- `f1_section2_tables_figures.R` – Code to generate Section 2 summary tables and EDA figures
-- `f1_driver_encoding.R` – Out-of-fold, year-adjusted smoothed target encoding for `Driver` (`m = 50`)
-- `f1_model_data.R` - Shared stratified folds and feature preparation
-- `f1_xgboost.R` - Tidymodels workflow for XGBoost validation fits and final training
-- `f1_xgboost_results.R` - Held-out scores, ROC curves, feature gain, top-decile lift, and confusion matrix
->>>>>>> Stashed changes
+The competition data (`train.csv` and `test.csv`) is stored in the `data/` folder. It comes from the [Kaggle competition page](https://www.kaggle.com/competitions/playground-series-s6e5/data).
 
 ---
 
 ## How to Reproduce Our Workflow
 
-<<<<<<< Updated upstream
 1. **Clone the repository** and open `Predicting-F1-Pit-Stops.Rproj` in RStudio. This sets the working directory to the repository root, which all file paths assume.
 2. **Run the exploratory scripts** in this order:
 
-=======
-1. **Clone the repository** and set your R working directory to the repository root.
-2. **Execute Exploratory and Audit Scripts** in the following order:
-    
->>>>>>> Stashed changes
     ```r
-    source("R/f1_data_exploration.R")
-    source("R/f1_feature_investigation.R")
-    source("R/f1_section2_tables_figures.R")
+    source("R/data_exploration.R")
+    source("R/feature_investigation.R")
+    source("R/section2_tables_figures.R")
     ```
 
     Figures are saved to `figures/` and the summary table to `tables/`.
-3. **Run the model scripts** in `models/`. Each script loads `data/train.csv`, creates the same stratified 5-fold split with `set.seed(3220)`, and calls `source("R/f1_driver_encoding.R")` to build the Driver encoding inside each training fold. Each script reports out-of-fold ROC-AUC, PR-AUC, and log loss, overall and separately for 2023 and non-2023 laps.
+3. **Run the model scripts** in `models/`. Every model uses the shared functions in `R/model_data.R`: `read_f1_laps()` loads the data, `make_f1_folds()` creates the same stratified 5-fold split with seed 3220, and `prepare_f1_split()` builds the shared features (including the Driver encoding) from each training fold only. The linear models then add their own caps and terms. Each script reports out-of-fold ROC-AUC, PR-AUC, and log loss, overall and separately for 2023 and non-2023 laps.
 
     ```r
     source("models/model_glm.R")
+    source("models/model_glmnet.R")
     ```
-<<<<<<< Updated upstream
-=======
-    
-3. **Train XGBoost and make the report graphs** in the same R session.
+
+4. **Train XGBoost and make the report graphs** in the same R session:
 
     ```r
-    source("f1_xgboost.R")
-    source("f1_xgboost_results.R")
+    source("models/xgboost.R")
+    source("models/xgboost_results.R")
     ```
 
-    Enter `rocPlot`, `gainPlot`, `topPlot`, or `confusionPlot` in the console to view and copy a graph.
-    The recipe and boosted-tree model are fit together on each training split.
-    `augment()` predicts the held-out laps from the shared folds.
-    Training prints `runtime_summary` with validation, final refit, and total training
-    time in seconds and minutes. The validation time covers feature preparation, fitting,
-    and prediction on the five folds.
-    The results script prints `results_summary` with ROC-AUC, PR-AUC, and log loss
-    from the pooled held-out predictions overall, in 2023, and outside 2023.
-    The scripts keep the trained workflow (`finalWorkflow`), XGBoost fit (`finalFit`),
-    held-out predictions (`oof`), and graphs in memory.
->>>>>>> Stashed changes
+    - Training prints `runtime_summary` with the validation, final refit, and total training time.
+    - The results script prints `results_summary` with ROC-AUC, PR-AUC, and log loss overall, in 2023, and outside 2023.
+    - Enter `rocPlot`, `gainPlot`, `topPlot`, or `confusionPlot` in the console to view a graph.
+    - The trained workflow (`finalWorkflow`), XGBoost fit (`finalFit`), and held-out predictions (`oof`) stay in memory.

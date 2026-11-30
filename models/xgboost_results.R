@@ -3,13 +3,13 @@
 # Results: Gradient Boosted Trees (XGBoost)
 # ==============================================================================
 #
-# Source this in the same R session after f1_xgboost.R
+# Source this in the same R session after models/xgboost.R
 # Type rocPlot, gainPlot, topPlot, or confusionPlot to view and copy a graph
 
 library(ggplot2)
 
 if (!exists("oof") || !exists("finalFit")) {
-  stop('Run source("f1_xgboost.R") in this R session first.', call. = FALSE)
+  stop('Run source("models/xgboost.R") in this R session first.', call. = FALSE)
 }
 
 # 1. Score the held-out predictions

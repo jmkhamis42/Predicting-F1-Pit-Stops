@@ -1,6 +1,6 @@
 # Shared folds and feature preparation for the F1 models.
 
-source("f1_driver_encoding.R")
+source("R/driver_encoding.R")
 
 F1_SEED <- 3220
 F1_FOLDS <- 5
