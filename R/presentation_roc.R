@@ -3,10 +3,10 @@
 # Readable ROC curves for the presentation
 # ==============================================================================
 # After running a model, source this file and pass in its held-out predictions:
-#   model_glm.R:     plot_roc(train$PitNextLap, oof, train$Year)
-#   model_glmnet.R:  plot_roc(train$PitNextLap, oof_probs, train$Year)
-#   model_ranger.R:  plot_roc(train$PitNextLap, oof$RandomForest, train$Year)
-#   xgboost.R:       plot_roc(train$PitNextLap, oof$XGBoost, train$Year)
+#   model_glm.R:     plot_roc(train$PitNextLap, oof, train$Year, "Logistic regression")
+#   model_glmnet.R:  plot_roc(train$PitNextLap, oof_probs, train$Year, "Regularized logistic")
+#   model_ranger.R:  plot_roc(train$PitNextLap, oof$RandomForest, train$Year, "Random forest")
+#   xgboost.R:       plot_roc(train$PitNextLap, oof$XGBoost, train$Year, "XGBoost")
 # Save with: ggsave("figures/slide_roc_glm.png", width = 8.6, height = 3.4, dpi = 300)
 #
 # AI use: Claude (AI) wrote and tested this code at Brady Gilder's request.
@@ -14,7 +14,7 @@
 
 library(ggplot2)
 
-plot_roc <- function(pit_next_lap, probability, year) {
+plot_roc <- function(pit_next_lap, probability, year, model_name = NULL) {
   stopifnot(length(pit_next_lap) == length(probability),
             length(pit_next_lap) == length(year))
   actual <- factor(pit_next_lap, levels = c(1, 0), labels = c("Pit", "NoPit"))
@@ -52,11 +52,14 @@ plot_roc <- function(pit_next_lap, probability, year) {
     coord_fixed(xlim = c(0, 1), ylim = c(0, 1)) +
     scale_x_continuous(breaks = c(0, 0.5, 1), labels = c("0%", "50%", "100%")) +
     scale_y_continuous(breaks = c(0, 0.5, 1), labels = c("0%", "50%", "100%")) +
-    labs(subtitle = "Closer to the top-left corner is better. Dashed line = random guessing.",
+    labs(title = if (is.null(model_name)) "ROC curves" else paste(model_name, "ROC curves"),
+         subtitle = NULL,
          x = "False positive rate (non-stops flagged)",
          y = "True positive rate\n(stops caught)") +
     theme_minimal(base_size = 13) +
     theme(panel.grid.minor = element_blank(), panel.spacing = unit(1.4, "lines"),
+          plot.title = element_text(size = 13, face = "plain", hjust = 0.5),
+          plot.title.position = "plot",
           strip.text = element_text(face = "bold", size = 13),
           axis.text = element_text(color = "black"),
           plot.background = element_rect(fill = "white", color = NA))

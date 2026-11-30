@@ -3,8 +3,8 @@
 # Results: Random Forest (ranger)
 # ==============================================================================
 # Source this in the same R session after models/model_ranger.R.
-# The ROC plot appears immediately. Enter prPlot, importancePlot, or
-# confusionPlot in the console to view another graph.
+# The ROC plot appears immediately. Enter prPlot, importancePlot,
+# confusionPlot, or treePlot in the console to view another graph.
 # References: zyBooks Sections 6 and 11.5, and the yardstick curve functions.
 # https://yardstick.tidymodels.org/reference/roc_curve.html
 # https://yardstick.tidymodels.org/reference/pr_curve.html
@@ -57,14 +57,16 @@ groupRates <- data.frame(Group = factor(groups, levels = groups), PitRate = pitR
 
 # 2. Plot the ROC curves --------------------------------------------------
 # The diagonal represents chance ranking.
-rocPlot <- ggplot(rocCurves, aes(FPR, TPR)) +
-  geom_abline(slope = 1, intercept = 0, color = "grey65", linetype = "dashed") +
-  geom_path(color = treeColor, linewidth = 0.8) +
-  facet_wrap(~ Group, nrow = 1) +
-  coord_fixed(xlim = c(0, 1), ylim = c(0, 1)) +
-  labs(title = "Random forest ROC curves",
-       x = "False positive rate", y = "True positive rate") +
-  plotTheme
+source("R/presentation_roc.R")
+rocPlot <- plot_roc(
+  as.integer(oof$Actual == "Pit"), oof$RandomForest, train$Year,
+  model_name = "Random forest"
+)
+
+# Fixed export dimensions keep the labels readable in the presentation.
+dir.create("figures", showWarnings = FALSE)
+ggsave("figures/ranger_roc.png", plot = rocPlot,
+       width = 8.6, height = 3.4, units = "in", dpi = 300, bg = "white")
 
 
 # 3. Plot precision and recall -------------------------------------------
@@ -109,11 +111,18 @@ confusionMatrix <- yardstick::conf_mat(confusionData, truth = Actual, estimate =
 confusionPlot <- autoplot(confusionMatrix, type = "heatmap") +
   labs(title = "Random forest confusion matrix", subtitle = "Probability threshold 0.50")
 
+# 6. Draw the top of one tree from the fitted forest ----------------------
+if (exists("finalFit") && inherits(finalFit, "ranger")) {
+  source("models/ranger_tree_plot.R")
+} else {
+  message("The tree plot requires finalFit from models/model_ranger.R.")
+}
+
 print(rocPlot)
 cat("\nGraphs ready: rocPlot, prPlot, importancePlot, confusionPlot\n")
+cat("ROC image saved to figures/ranger_roc.png\n")
 
 # Save a graph when needed for the report or presentation:
-# ggsave("figures/ranger_roc.png", rocPlot, width = 9, height = 3.5, dpi = 200)
 # ggsave("figures/ranger_pr.png", prPlot, width = 9, height = 3.5, dpi = 200)
 # ggsave("figures/ranger_importance.png", importancePlot, width = 7, height = 4.5, dpi = 200)
 # ggsave("figures/ranger_confusion.png", confusionPlot, width = 5, height = 4.5, dpi = 200)

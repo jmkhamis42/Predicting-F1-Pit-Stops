@@ -47,6 +47,7 @@ Predicting-F1-Pit-Stops/
 │   ├── rpart_results.R            # Classification tree vs. glm, feature importance, tree diagram
 │   ├── model_ranger.R             # Random forest tuning, validation, and test predictions
 │   ├── ranger_results.R           # Random forest ROC, precision-recall, importance, confusion matrix
+│   ├── ranger_tree_plot.R         # One fitted forest tree, with its top split levels
 │   ├── xgboost.R                  # XGBoost validation fits and final training (tidymodels)
 │   └── xgboost_results.R          # XGBoost scores, ROC curves, feature gain, lift, confusion matrix
 ├── figures/                       # EDA figures used in the report
@@ -93,7 +94,9 @@ The competition data (`train.csv` and `test.csv`) is stored in the `data/` folde
     - Prints `results_summary` with ROC-AUC, PR-AUC, and log loss overall, in 2023, and outside 2023. `fold_results` contains each fold's scores, and `cv_summary` reports their means and standard deviations.
     - After the final refit and test predictions, prints `runtime_summary` with tuning and validation, final refit, prediction, and total runtime. The script is finished when this table appears and the R console's `>` prompt returns.
     - The trained workflow (`finalWorkflow`), ranger fit (`finalFit`), held-out predictions (`oof`), feature importance (`feature_importance`), and package versions (`session_info`) stay in memory.
-    - The results script displays `rocPlot`. Enter `prPlot`, `importancePlot`, or `confusionPlot` to view another graph. It uses the fitted model and predictions already in memory. Commented `ggsave()` commands export the graphs to `figures/`.
+    - The results script displays `rocPlot`. Enter `prPlot`, `importancePlot`, `confusionPlot`, or `treePlot` to view another graph. The ROC image is saved automatically to `figures/ranger_roc.png`; commented `ggsave()` commands export the remaining evaluation graphs.
+    - `treePlot` shows tree 1 from the fitted forest, limited to its first two split levels. It is one example tree; the forest prediction averages probabilities across all trees. Branches that continue are labeled "More splits," and actual leaves show that tree's pit probability. The diagram is saved automatically to `figures/ranger_tree.png`.
+    - To make only the tree diagram, run `source("models/ranger_tree_plot.R")` after the random forest has finished. To view a different tree, run `treePlot <- plot_ranger_tree(finalFit, tree = 2, split_levels = 3)` followed by `print(treePlot)`. Run `treeDetails` for the full rules of the initially displayed nodes; for a new diagram, use `treePlot$data`.
     - Final test probabilities are stored in `submission`. Export them when needed:
 
         ```r
