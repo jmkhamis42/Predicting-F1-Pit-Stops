@@ -3,3 +3,6 @@
 .RData
 .Rproj.user/
 Rplots.pdf
+
+# macOS metadata
+.DS_Store

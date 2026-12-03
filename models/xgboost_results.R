@@ -17,7 +17,9 @@ groups <- c("All laps", "2023", "Other years")
 scoreLabels <- c("Overall", "2023", "Non-2023")
 treeColor <- "#386CB0"
 plotTheme <- theme_minimal(base_size = 11) +
-  theme(panel.grid.minor = element_blank(), strip.text = element_text(face = "bold"))
+  theme(panel.grid.minor = element_blank(), strip.text = element_text(face = "bold"),
+        plot.background = element_rect(fill = "transparent", color = NA),
+        panel.background = element_rect(fill = "transparent", color = NA))
 
 #Use the same held-out laps for the ROC curves and the lift bars
 scoreRows <- list()
@@ -66,7 +68,7 @@ rocPlot <- plot_roc(
 # Fixed export dimensions keep the labels readable in the presentation.
 dir.create("figures", showWarnings = FALSE)
 ggsave("figures/slide_roc_xgboost.png", plot = rocPlot,
-       width = 8.6, height = 3.4, units = "in", dpi = 300, bg = "white")
+       width = 8.6, height = 3.4, units = "in", dpi = 300, bg = "transparent")
 
 # 3. Plot feature gain
 #Show which features improved the training objective most when used to split
@@ -164,7 +166,9 @@ topPlot <- ggplot(topDecile, aes(Group, Lift)) +
 # 6. Plot the confusion matrix
 #Count correct and missed pit predictions on the held-out laps
 confusionMatrix <- yardstick::conf_mat(oof, truth = Actual, estimate = Predicted)
-confusionPlot <- autoplot(confusionMatrix, type = "heatmap")
+confusionPlot <- autoplot(confusionMatrix, type = "heatmap") +
+  theme(plot.background = element_rect(fill = "transparent", color = NA),
+        panel.background = element_rect(fill = "transparent", color = NA))
 
 print(rocPlot)
 cat("\nROC image saved to figures/slide_roc_xgboost.png\n")

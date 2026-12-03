@@ -92,7 +92,9 @@ resultsPlot <- ggplot(plotData, aes(ROC_AUC, Laps)) +
        subtitle = "Farther right is better. Each lap was scored by a model that did not train on it.",
        x = "ROC-AUC", y = NULL, color = NULL, shape = NULL) +
   theme_minimal(base_size = 14) +
-  theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(),
+  theme(plot.background = element_rect(fill = "transparent", color = NA),
+        panel.background = element_rect(fill = "transparent", color = NA),
+        panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(),
         legend.position = "top", plot.title = element_text(face = "bold"),
         plot.title.position = "plot", plot.subtitle = element_text(size = 12))
 
@@ -125,7 +127,9 @@ importancePlot <- ggplot(importanceData, aes(Share, Label)) +
                         "This does not show cause or direction.", sep = "\n"),
        x = NULL, y = NULL) +
   theme_minimal(base_size = 14) +
-  theme(panel.grid = element_blank(), plot.title = element_text(face = "bold"),
+  theme(plot.background = element_rect(fill = "transparent", color = NA),
+        panel.background = element_rect(fill = "transparent", color = NA),
+        panel.grid = element_blank(), plot.title = element_text(face = "bold"),
         plot.title.position = "plot", plot.subtitle = element_text(size = 12))
 
 
@@ -158,6 +162,8 @@ describe_node <- function(x, labs, digits, varlen) {
 
 # The full tree is too large to read, so only the drawing is cut down.
 draw_tree_top <- function(split_levels = 2) {
+  old_background <- par(bg = "transparent")
+  on.exit(par(old_background), add = TRUE)
   node_numbers <- as.integer(rownames(finalFit$frame))
   # rpart numbers the children of node n as 2n and 2n + 1, so log2 gives depth.
   node_depth <- floor(log2(node_numbers))
@@ -186,6 +192,6 @@ draw_tree_top <- function(split_levels = 2) {
 cat("\nGraphs ready: resultsPlot, importancePlot, draw_tree_top()\n")
 
 # Save a graph when needed for the report or presentation:
-# ggsave("figures/rpart_vs_glm.png", resultsPlot, width = 9, height = 4.5, dpi = 200)
-# ggsave("figures/rpart_importance.png", importancePlot, width = 9, height = 4.5, dpi = 200)
-# png("figures/rpart_tree.png", width = 2000, height = 900, res = 200); draw_tree_top(); dev.off()
+# ggsave("figures/rpart_vs_glm.png", resultsPlot, width = 9, height = 4.5, dpi = 200, bg = "transparent")
+# ggsave("figures/rpart_importance.png", importancePlot, width = 9, height = 4.5, dpi = 200, bg = "transparent")
+# png("figures/rpart_tree.png", width = 2000, height = 900, res = 200, bg = "transparent"); draw_tree_top(); dev.off()

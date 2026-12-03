@@ -22,7 +22,8 @@ start_time <- Sys.time()
 
 # 1. Set up the random forest and tuning settings
 tuningRows <- 25000
-threads <- 6
+threads <- 6               # used for both fitting and prediction
+message("Random forest: requesting ", threads, " threads for fitting and prediction.")
 tuning_grid <- expand.grid(
   mtry = c(4L, 8L),          # number of features considered at each split
   min_n = c(10L, 30L),      # ranger's min.node.size
@@ -57,6 +58,13 @@ fit_ranger <- function(features, outcome, settings, seed, importance = "none") {
   fit(pit_workflow, data = training_data)
 }
 
+# Pass the thread count to prediction too; fitting does not set its default.
+predict_ranger_prob <- function(pit_fit, features) {
+  prediction <- predict(pit_fit, features, type = "raw",
+                        opts = list(num.threads = threads))
+  unname(prediction$predictions[, "Pit"])
+}
+
 tune_ranger <- function(laps, seed) {
   set.seed(seed)
   tuning_data <- laps |>
@@ -76,7 +84,7 @@ tune_ranger <- function(laps, seed) {
   for (candidate in seq_len(nrow(tuning_grid))) {
     settings <- tuning_grid[candidate, ]
     pit_fit <- fit_ranger(prepared$train, inner_train$PitClass, settings, seed)
-    probabilities <- predict(pit_fit, prepared$assessment, type = "prob")$.pred_Pit
+    probabilities <- predict_ranger_prob(pit_fit, prepared$assessment)
     scores$Inner_ROC_AUC[candidate] <- roc_auc_vec(
       inner_validation$PitClass, probabilities, event_level = "first"
     )
@@ -125,7 +133,7 @@ for (fold in seq_len(F1_FOLDS)) {
   pit_fit <- fit_ranger(prepared$train, pitClass[!heldOut],
                          best_settings, F1_SEED + fold)
   oof$RandomForest[heldOut] <-
-    predict(pit_fit, prepared$assessment, type = "prob")$.pred_Pit
+    predict_ranger_prob(pit_fit, prepared$assessment)
   message("Fold ", fold, " done")
 }
 validation_seconds <- as.numeric(difftime(Sys.time(), validation_start, units = "secs"))
@@ -195,7 +203,7 @@ feature_importance <- data.frame(
 prediction_start <- Sys.time()
 test <- read_f1_laps("data/test.csv")
 testFeatures <- f1_features(test, finalPrep, apply_driver_encoder(finalPrep$driver, test))
-test_probabilities <- predict(finalWorkflow, testFeatures, type = "prob")$.pred_Pit
+test_probabilities <- predict_ranger_prob(finalWorkflow, testFeatures)
 stopifnot(length(test_probabilities) == nrow(test),
           all(is.finite(test_probabilities)),
           all(test_probabilities >= 0 & test_probabilities <= 1))

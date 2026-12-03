@@ -7,7 +7,7 @@
 #   model_glmnet.R:  plot_roc(train$PitNextLap, oof_probs, train$Year, "Regularized logistic")
 #   model_ranger.R:  plot_roc(train$PitNextLap, oof$RandomForest, train$Year, "Random forest")
 #   xgboost.R:       plot_roc(train$PitNextLap, oof$XGBoost, train$Year, "XGBoost")
-# Save with: ggsave("figures/slide_roc_glm.png", width = 8.6, height = 3.4, dpi = 300)
+# Save with: ggsave("figures/slide_roc_glm.png", width = 8.6, height = 3.4, dpi = 300, bg = "transparent")
 #
 # AI use: Claude (AI) wrote and tested this code at Brady Gilder's request.
 # Curve preparation adapted from models/ranger_results.R (Joyce Khamis).
@@ -62,5 +62,5 @@ plot_roc <- function(pit_next_lap, probability, year, model_name = NULL) {
           plot.title.position = "plot",
           strip.text = element_text(face = "bold", size = 13),
           axis.text = element_text(color = "black"),
-          plot.background = element_rect(fill = "white", color = NA))
+          plot.background = element_rect(fill = "transparent", color = NA))
 }
