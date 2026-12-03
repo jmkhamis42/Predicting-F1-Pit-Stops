@@ -4,7 +4,7 @@
 # ==============================================================================
 #
 # Source this in the same R session after models/xgboost.R
-# Type rocPlot, gainPlot, topPlot, or confusionPlot to view and copy a graph
+# Type rocPlot, gainPlot, shapPlot, topPlot, or confusionPlot to view and copy a graph
 
 library(ggplot2)
 
@@ -90,7 +90,65 @@ gainPlot <- ggplot(gain, aes(Gain * 100, reorder(Label, Gain))) +
   labs(x = "Share of total split gain (%)", y = NULL) +
   plotTheme
 
-# 4. Plot lift for the highest-scored 10% of laps
+# 4. Plot SHAP feature impact
+#Use the same seeded sample of competition test laps as the presentation
+shapLaps <- read_f1_laps("data/test.csv")
+set.seed(F1_SEED)
+shapLaps <- shapLaps[sort(sample.int(nrow(shapLaps), min(2500, nrow(shapLaps)))), ]
+
+#Apply the final training references, driver encoding, and fitted recipe
+shapFeatures <- f1_features(shapLaps, finalPrep,
+                            apply_driver_encoder(finalPrep$driver, shapLaps))
+shapBlueprint <- workflows::extract_mold(finalWorkflow)$blueprint
+shapInputs <- hardhat::forge(shapFeatures, shapBlueprint)$predictors
+shapMatrix <- xgboost::xgb.DMatrix(as.matrix(shapInputs), nthread = threads)
+shapValues <- predict(finalFit, shapMatrix, predcontrib = TRUE)
+
+#Leave out the baseline column and average the size of each feature's contribution
+shap <- data.frame(Feature = colnames(shapInputs),
+                   MeanAbsSHAP = colMeans(abs(shapValues[, seq_len(ncol(shapInputs)), drop = FALSE])))
+shap <- head(shap[order(-shap$MeanAbsSHAP), ], 6)
+shapLabels <- c(Is2023 = "2023 season", Stint = "Stint number",
+                LapTime_Delta = "Lap-time change", TyreLife = "Tire age",
+                TyreLifeRatio = "Tire age / lap number", TyreAgeReviewFlag = "Tire age > lap number")
+shap$Label <- ifelse(shap$Feature %in% names(shapLabels), shapLabels[shap$Feature], shap$Feature)
+
+#Match the presentation labels and leave room at the ends of the bars for values
+shapInk <- "#1C1C1C"
+shapPlot <- ggplot(shap, aes(MeanAbsSHAP, reorder(Label, MeanAbsSHAP))) +
+  geom_col(fill = "#185A9C", width = 0.56) +
+  geom_text(aes(x = MeanAbsSHAP + 0.019, label = sprintf("%.3f", MeanAbsSHAP)),
+            hjust = 0, family = "Arial", size = 17.5, size.unit = "pt", color = shapInk) +
+  scale_x_continuous(limits = c(0, max(1.32, max(shap$MeanAbsSHAP) * 1.11)),
+                     breaks = function(limits) seq(0, limits[2], by = 0.2),
+                     labels = function(values) sprintf("%g", values),
+                     expand = expansion(mult = 0)) +
+  scale_y_discrete(expand = expansion(add = 0.62)) +
+  labs(title = paste0("FINAL XGBOOST MODEL  \u00b7  ", format(nrow(shapLaps), big.mark = ","),
+                      " COMPETITION TEST LAPS"),
+       x = "Average size of SHAP contributions (log-odds)", y = NULL,
+       caption = "A SHAP value shows how much one feature pushes a lap's prediction up or down.") +
+  plotTheme +
+  theme(text = element_text(family = "Arial", color = shapInk),
+        plot.background = element_rect(fill = "white", color = NA),
+        panel.background = element_rect(fill = "white", color = NA),
+        panel.grid.major.x = element_line(color = "#DCE2E8", linewidth = 0.38),
+        panel.grid.major.y = element_blank(),
+        axis.line = element_line(color = shapInk, linewidth = 0.47),
+        axis.ticks.x = element_line(color = shapInk, linewidth = 0.47),
+        axis.ticks.length.x = grid::unit(5, "pt"),
+        axis.text.x.bottom = element_text(size = 16.5, color = shapInk, margin = margin(t = 8)),
+        axis.text.y.left = element_text(size = 20, color = shapInk, margin = margin(r = 13)),
+        axis.title.x = element_text(size = 19, margin = margin(t = 13)),
+        plot.title.position = "plot", plot.caption.position = "plot",
+        plot.title = element_text(size = 19.5, face = "bold", hjust = 0.5, margin = margin(b = 32.5)),
+        plot.caption = element_text(size = 15, color = "#434D57", hjust = 0.5, margin = margin(t = 11)),
+        plot.margin = margin(19.5, 53, 23, 53))
+
+ggsave("figures/slide_shap_xgboost.png", plot = shapPlot,
+       width = 14.8, height = 6.65, units = "in", dpi = 200, bg = "white")
+
+# 5. Plot lift for the highest-scored 10% of laps
 #Show how much more common a stop is in the flagged laps. A lift of 1
 #means the flagged laps have the same pit rate as the full group
 topDecile <- data.frame(Group = factor(groups, levels = groups), Lift = lift)
@@ -103,10 +161,11 @@ topPlot <- ggplot(topDecile, aes(Group, Lift)) +
   labs(x = NULL, y = "Pit rate relative to the group") +
   plotTheme
 
-# 5. Plot the confusion matrix
+# 6. Plot the confusion matrix
 #Count correct and missed pit predictions on the held-out laps
 confusionMatrix <- yardstick::conf_mat(oof, truth = Actual, estimate = Predicted)
 confusionPlot <- autoplot(confusionMatrix, type = "heatmap")
 
 print(rocPlot)
 cat("\nROC image saved to figures/slide_roc_xgboost.png\n")
+cat("SHAP image saved to figures/slide_shap_xgboost.png\n")
